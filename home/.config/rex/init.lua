@@ -8,7 +8,46 @@ rex.bind("repeat/escape", "client.mode.exit")
 
 rex.bind("ctrl+a>ctrl+a", "pane.send_key", { key = "ctrl+a" }) -- tmux.conf:29 (send-prefix: passes ctrl+a through)
 rex.bind("ctrl+a>c", "client.tab.new")
-rex.bind("ctrl+a>n", "client.tab.next")
+rex.bind("ctrl+a>x", "client.tab.close")
+-- client.tab.next crosses into the next session; this one wraps within the current session.
+rex.action({
+	name = "session_tab_next",
+	title = "Next Tab in Session",
+	run = function(ctx)
+		local view, err = rex.session.view({ session_id = ctx.session_id })
+		if not view then
+			rex.log("error", "session_tab_next: " .. tostring(err))
+			return
+		end
+		local windows = view.windows or {}
+		if #windows < 2 then
+			return
+		end
+		-- The app tracks its own selected tab, so find the one holding the focused block.
+		local current
+		for i, w in ipairs(windows) do
+			for _, layer in ipairs(w.layers or {}) do
+				for _, b in ipairs(layer.blocks or {}) do
+					if b.block_id == ctx.block_id then
+						current = i
+					end
+				end
+			end
+		end
+		if not current then
+			for i, w in ipairs(windows) do
+				if w.window_id == view.active_window_id then
+					current = i
+				end
+			end
+		end
+		current = current or 1
+		local target = windows[current % #windows + 1]
+		rex.client.queue("session.select", { session_id = view.session_id, window_id = target.window_id })
+	end,
+})
+rex.bind("ctrl+a>n", "session_tab_next")
+
 rex.bind("ctrl+a>ctrl+c", "session.new") -- tmux.conf:67
 rex.bind("ctrl+a>-", "pane.split", { direction = "down" }) -- tmux.conf:82
 rex.bind("ctrl+a>shift+-", "pane.split", { direction = "right" }) -- tmux.conf:80
